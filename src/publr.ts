@@ -1,4 +1,4 @@
-import { t, tn, tx } from "./core/translate";
+import { dt, dtn, dtx, t, tn, tx } from "./core/translate";
 // ─────────────────────────────────────────────────────────────────────────────
 // PublrJS core runtime entry — SOURCE OF TRUTH: publr-js/src/ (TypeScript).
 // Built to dist/publr.js by Vite, then vendored into consumers by
@@ -121,6 +121,11 @@ export interface PublrRuntime {
   t: typeof t;
   tx: typeof tx;
   tn: typeof tn;
+  /** The same in a named domain's words (a plugin's, `publr` for core's): what the compiler
+   * writes each call of a plugin's module as. */
+  dt: typeof dt;
+  dtx: typeof dtx;
+  dtn: typeof dtn;
 
   _internals: PublrInternals;
 
@@ -172,6 +177,9 @@ export const Publr: PublrRuntime = {
   t,
   tx,
   tn,
+  dt,
+  dtx,
+  dtn,
 
   randomId() {
     return globalThis.crypto?.randomUUID?.() ?? `id-${Math.random().toString(36).slice(2, 18)}`;

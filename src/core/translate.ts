@@ -3,7 +3,10 @@
 // script), else the source text, with its `{name}` placeholders filled. The plural rules are
 // the server's, form for form.
 
-type Catalogue = { rule: string; messages: Record<string, string[]> };
+// Each domain's words apart (a plugin's, core's `publr`): a message is looked up in its own
+// domain's, then core's. The compiler stamps each call in a plugin's module with its domain
+// (`dt`, `dtx`, `dtn`); a call it did not stamp is core's.
+type Catalogue = { rule: string; domains: Record<string, Record<string, string[]>> };
 type Values = Record<string, string | number>;
 
 const catalogue = (): Catalogue | null =>
@@ -114,10 +117,16 @@ function fill(
   return out;
 }
 
-function lookup(context: string, id: string, count: number | undefined): string | null {
+function lookup(
+  domain: string,
+  context: string,
+  id: string,
+  count: number | undefined,
+): string | null {
   const found = catalogue();
   if (!found) return null;
-  const forms = found.messages[context === "" ? id : `${context}\u0004${id}`];
+  const key = context === "" ? id : `${context}\u0004${id}`;
+  const forms = found.domains[domain || "publr"]?.[key] ?? found.domains.publr?.[key];
   if (!forms) return null;
   const whole = count !== undefined && Number.isInteger(count) && count >= 0;
   const index = count === undefined ? 0 : whole ? formOf(found.rule, count) : forms.length - 1;
@@ -126,16 +135,38 @@ function lookup(context: string, id: string, count: number | undefined): string 
 
 /** The message as the reader reads it. */
 export function t(id: string, values?: Values): string {
-  return fill(lookup("", id, undefined) ?? id, values, undefined);
+  return fill(lookup("", "", id, undefined) ?? id, values, undefined);
 }
 
 /** The message meant in `context` (`"verb"` for "Post"). */
 export function tx(context: string, id: string, values?: Values): string {
-  return fill(lookup(context, id, undefined) ?? id, values, undefined);
+  return fill(lookup("", context, id, undefined) ?? id, values, undefined);
 }
 
 /** The message for `count` of something: `tn("{count} file", "{count} files", n)`. */
 export function tn(one: string, other: string, count: number, values?: Values): string {
   const source = count === 1 ? one : other;
-  return fill(lookup("", one, count) ?? source, values, count);
+  return fill(lookup("", "", one, count) ?? source, values, count);
+}
+
+/** `t` in the words of `domain` (a plugin's name, `publr` for core's). */
+export function dt(domain: string, id: string, values?: Values): string {
+  return fill(lookup(domain, "", id, undefined) ?? id, values, undefined);
+}
+
+/** `tx` in the words of `domain`. */
+export function dtx(domain: string, context: string, id: string, values?: Values): string {
+  return fill(lookup(domain, context, id, undefined) ?? id, values, undefined);
+}
+
+/** `tn` in the words of `domain`. */
+export function dtn(
+  domain: string,
+  one: string,
+  other: string,
+  count: number,
+  values?: Values,
+): string {
+  const source = count === 1 ? one : other;
+  return fill(lookup(domain, "", one, count) ?? source, values, count);
 }
