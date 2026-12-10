@@ -89,11 +89,25 @@ export const deepMerge = (target: any, source: any): void => {
 const seedState = (seed: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(seed).filter(([key]) => !key.startsWith("$")));
 
+/** A root's seed read once: its store's props and its state come from the same `data-p`
+ * as a root mounts, so the last text read is kept with what it parsed to until its state
+ * takes it. Props take the `$` keys and state the rest, so the two never share a part. */
+let lastSeedText: string | undefined;
+let seedParsed: unknown;
+
+const parseSeed = (jsonText: string): unknown => {
+  if (jsonText !== lastSeedText) {
+    seedParsed = JSON.parse(jsonText);
+    lastSeedText = jsonText;
+  }
+  return seedParsed;
+};
+
 /** The props a root's seed carries for its store: `$props`, and each `$<prop>` beside the state. */
 export const seedProps = (jsonText: string | null | undefined): Record<string, unknown> => {
   if (!jsonText) return {};
   try {
-    const seed = JSON.parse(jsonText);
+    const seed = parseSeed(jsonText) as any;
     if (!seed || typeof seed !== "object" || Array.isArray(seed)) return {};
     const props: Record<string, unknown> = { ...(seed.$props ?? {}) };
     for (const [key, value] of Object.entries(seed)) {
@@ -108,7 +122,10 @@ export const seedProps = (jsonText: string | null | undefined): Record<string, u
 export const applyInlineSeed = (state: any, jsonText: string | null | undefined): void => {
   if (jsonText) {
     try {
-      deepMerge(unwrap(state), seedState(JSON.parse(jsonText)));
+      const seed = parseSeed(jsonText) as Record<string, unknown>;
+      // The state takes the seed's parts as they are: the next root parses its own.
+      lastSeedText = undefined;
+      deepMerge(unwrap(state), seedState(seed));
     } catch {}
   }
 };
