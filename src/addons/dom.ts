@@ -256,69 +256,36 @@ export function component<P>(make: Component<P>, props: P): Node {
     return root;
   }
   // Every component instance owns a scope: its effects and cleanups go with it, and a
-  // context's root hangs its instance there for the parts below to find.
+  // context's provider keeps its value there for the parts below to find.
   return runInScope(createScope(), () => untrack(() => make(props)));
 }
 
-/**
- * A context (`Publr.context` at a module's top level): the module's state, refs, helpers
- * and actions, made once per root instance. The compiler wraps those declarations in
- * `make`, the root component calls `create()`, and the forwarded exports the parts import
- * reach the instance of the nearest root they render under, through the owner scope. A
- * part with no root above it is an error naming the root.
- */
-export function family<T extends object>(name: string, make: () => T) {
-  const instances = new WeakMap<Scope, T>();
-  const current = (): T => {
+/** A context (`export const MenuContext = Publr.context<…>()` at a module's top level): a
+ * component the root draws around its parts, `<MenuContext value={{ open, toggle }}>`, and
+ * `MenuContext.use()`, which a part calls in its body for the value of the nearest one
+ * around it. A part with none around it is an error naming the context. */
+export interface Context<T> {
+  (props: { value: T; children?: unknown }): Node;
+  use(): T;
+}
+
+export function context<T>(name = "the context"): Context<T> {
+  const values = new WeakMap<Scope, { value: T }>();
+  const Provider = ((props: { value: T; children?: unknown }) => {
+    const scope = getActiveScope();
+    if (scope) values.set(scope, { value: props.value });
+    return insert(() => props.children);
+  }) as Context<T>;
+  Provider.use = (): T => {
     for (let scope = getActiveScope(); scope; scope = scope.parent ?? null) {
-      const instance = instances.get(scope);
-      if (instance) return instance;
+      const found = values.get(scope);
+      if (found) return found.value;
     }
     throw new Error(
-      `publr: this part reads the context of <${name}> but is drawn outside it: draw it inside <${name}>…</${name}>`,
+      `publr: this part reads ${name}, but no <${name}> is around it: draw the part inside the component that provides ${name}`,
     );
   };
-  const member = (key: keyof T): object => current()[key] as object;
-  return {
-    name,
-    current,
-    create(): T {
-      const scope = getActiveScope();
-      const instance = make();
-      if (scope) instances.set(scope, instance);
-      return instance;
-    },
-    /** The root component: its instance exists before its props are read, so the parts a
-     * children getter builds already find it. */
-    root<P>(make: Component<P>): Component<P> {
-      return (props) => {
-        this.create();
-        return make(props);
-      };
-    },
-    /** A stand-in for a store or ref: every access reaches the current instance. */
-    field<K extends keyof T>(key: K): T[K] {
-      const target = (() => {}) as unknown as object;
-      return new Proxy(target, {
-        get: (_, property) => Reflect.get(member(key), property),
-        set: (_, property, value) => Reflect.set(member(key), property, value),
-        has: (_, property) => Reflect.has(member(key), property),
-        deleteProperty: (_, property) => Reflect.deleteProperty(member(key), property),
-        ownKeys: () => Reflect.ownKeys(member(key)),
-        getOwnPropertyDescriptor: (_, property) => {
-          const descriptor = Reflect.getOwnPropertyDescriptor(member(key), property);
-          return descriptor && { ...descriptor, configurable: true };
-        },
-        apply: (_, self, args) =>
-          Reflect.apply(member(key) as (...args: unknown[]) => unknown, self, args),
-      }) as T[K];
-    },
-    /** A stand-in for an action: the call reaches the current instance. */
-    action<K extends keyof T>(key: K): T[K] {
-      return ((...args: unknown[]) =>
-        (member(key) as (...args: unknown[]) => unknown)(...args)) as T[K];
-    },
-  };
+  return Provider;
 }
 
 export function show<T extends Element>(node: T, read: () => unknown): T {

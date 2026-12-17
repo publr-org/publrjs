@@ -72,10 +72,10 @@ export interface PublrRuntime {
   createStoreContainer: typeof createStoreContainer;
   /** @deprecated Use state(value).value in JavaScript or compiled state(value) in PTSX. */
   reactive: typeof reactive;
-  /** A compound component's state, at its module's top level: one object for each root its
-   * component draws; the parts drawn inside a root (which import it) read that root's, the
-   * nearest. The compiler makes it so; called as it is, it is a reactive object. */
-  context: typeof reactive;
+  /** A context, at a module's top level (`export const MenuContext = Publr.context<…>()`):
+   * the root draws `<MenuContext value={{ open, toggle }}>` around its parts, and a part
+   * calls `MenuContext.use()` in its body for the nearest one's value. */
+  context: typeof context;
   ref: typeof ref;
   effect: typeof postEffect;
   portal: typeof portal;
@@ -108,11 +108,12 @@ export interface PublrRuntime {
     factory: StoreDefinitionFactory<S, A, LocalStoreDefinition<S, A>>,
   ): void;
 
-  /** Register the store of a context (`Publr.context` at a module's top level): one for each
-   * root its component draws, which the parts drawn inside that root read. */
+  /** Register the store of a context on a site: one for each root that provides it, which the
+   * parts drawn inside that root read; `context` names it for a part drawn outside every one. */
   createContextStore<S extends State = State, A extends Actions = Actions>(
     name: string,
     factory: StoreDefinitionFactory<S, A, LocalStoreDefinition<S, A>>,
+    context?: string,
   ): void;
 
   /** Register the compiled expressions of a module without a store of its own. */
@@ -166,7 +167,7 @@ export const Publr: PublrRuntime = {
   state,
   createStoreContainer,
   reactive,
-  context: reactive,
+  context,
   ref,
   effect: postEffect,
   portal,
@@ -272,7 +273,7 @@ export {
   Repeat,
 } from "./intrinsics";
 export { Loading } from "./addons/dom";
-import { dataset } from "./addons/dom";
+import { context, dataset } from "./addons/dom";
 
 start();
 

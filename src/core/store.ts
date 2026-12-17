@@ -390,25 +390,30 @@ export const createLocalStore = <S extends State = State, A extends Actions = Ac
   }
 };
 
-/** The local stores that are contexts (`Publr.context` at a module's top level): one for
- * each root the module's component draws, read by the parts drawn inside that root. */
-export const contextStores = new Set<string>();
+/** The local stores that are contexts, each with the context's name: on a site a context's
+ * root (the component that draws `<MenuContext value={…}>`) keeps one store for each one
+ * drawn, which the parts drawn inside it read (pjsx's `context.zig`). */
+export const contextStores = new Map<string, string>();
 
-/** Register a context's store: made for each root of its component, as a local store is;
- * the parts inside a root read that root's, and a part outside every root is an error. */
+/** Register a context's store: made for each root, as a local store is; the parts inside a
+ * root read that root's, and a part outside every root is an error naming the context. */
 export const createContextStore = <S extends State = State, A extends Actions = Actions>(
   name: string,
   factory: StoreDefinitionFactory<S, A, LocalStoreDefinition<S, A>>,
+  context: string = name,
 ): void => {
-  contextStores.add(name);
+  contextStores.set(name, context);
   createLocalStore(name, factory);
 };
 
-/** The error for a part that reads the context `name` with no root of it around. */
-export const outsideContext = (name: string): Error =>
-  new Error(
-    `publr: this part reads the context "${name}" but is drawn outside it: draw it inside the component that keeps "${name}" (its root, the module's component written with Publr.context)`,
+/** The error for a part that reads the context of the store `name` with no root of it
+ * around. */
+export const outsideContext = (name: string): Error => {
+  const context = contextStores.get(name) ?? name;
+  return new Error(
+    `publr: this part reads ${context}, but no <${context}> is around it: draw the part inside the component that provides ${context}`,
   );
+};
 
 /**
  * The stores of state declared at a module's top level: one object on the page, shared by
