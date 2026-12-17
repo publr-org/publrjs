@@ -22,7 +22,13 @@ import {
 } from "./core/reactivity";
 import { proxyCache, reactive, unwrap } from "./core/reactive";
 import { subscribe } from "./core/subscribe";
-import { createLocalStore, createModuleStore, createdStores, createStore } from "./core/store";
+import {
+  createContextStore,
+  createLocalStore,
+  createModuleStore,
+  createdStores,
+  createStore,
+} from "./core/store";
 import { expressions } from "./core/slots";
 import { destroy, hydrate, start } from "./core/lifecycle";
 import { portal, unportal } from "./core/portal";
@@ -66,6 +72,10 @@ export interface PublrRuntime {
   createStoreContainer: typeof createStoreContainer;
   /** @deprecated Use state(value).value in JavaScript or compiled state(value) in PTSX. */
   reactive: typeof reactive;
+  /** A compound component's state, at its module's top level: one object for each root its
+   * component draws; the parts drawn inside a root (which import it) read that root's, the
+   * nearest. The compiler makes it so; called as it is, it is a reactive object. */
+  context: typeof reactive;
   ref: typeof ref;
   effect: typeof postEffect;
   portal: typeof portal;
@@ -94,6 +104,13 @@ export interface PublrRuntime {
   /** Register the store of a module's top-level state: one object on the page, shared by
    * every island of its components and every module that imports it. */
   createModuleStore<S extends State = State, A extends Actions = Actions>(
+    name: string,
+    factory: StoreDefinitionFactory<S, A, LocalStoreDefinition<S, A>>,
+  ): void;
+
+  /** Register the store of a context (`Publr.context` at a module's top level): one for each
+   * root its component draws, which the parts drawn inside that root read. */
+  createContextStore<S extends State = State, A extends Actions = Actions>(
     name: string,
     factory: StoreDefinitionFactory<S, A, LocalStoreDefinition<S, A>>,
   ): void;
@@ -149,6 +166,7 @@ export const Publr: PublrRuntime = {
   state,
   createStoreContainer,
   reactive,
+  context: reactive,
   ref,
   effect: postEffect,
   portal,
@@ -200,6 +218,8 @@ export const Publr: PublrRuntime = {
 
   createModuleStore,
 
+  createContextStore,
+
   expressions,
 
   get stores() {
@@ -233,7 +253,7 @@ export type { Ref } from "./core/types";
 export { postEffect as effect } from "./core/reactivity";
 export { portal, unportal } from "./core/portal";
 export { destroy, hydrate, activate } from "./core/lifecycle";
-export { createLocalStore, createModuleStore, createStore };
+export { createContextStore, createLocalStore, createModuleStore, createStore };
 export { createStoreContainer } from "./core/store";
 
 export {

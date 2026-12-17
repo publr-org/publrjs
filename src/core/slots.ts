@@ -17,7 +17,7 @@ import { evaluateAt } from "./evaluating";
 import { containerFor } from "./container";
 import { scan } from "./parse";
 import { resolveRef, resolveValuePath } from "./resolve";
-import { moduleStore, storesOn } from "./store";
+import { contextStores, moduleStore, storesOn } from "./store";
 import type { PublrElement, StoreRef } from "./types";
 
 export type Expression = (scope: Record<string, unknown>) => unknown;
@@ -69,6 +69,8 @@ const storeNamed = (el: Element, storeName: string): StoreRef | undefined => {
     if (name === storeName) return store;
   }
 
+  // A context is read from the nearest root around the part only.
+  if (contextStores.has(storeName)) return undefined;
   return (
     containerFor(el).shared.get(storeName) ?? moduleStore(containerFor(el), storeName) ?? undefined
   );

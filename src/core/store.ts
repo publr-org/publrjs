@@ -240,8 +240,14 @@ export const resolveDefinition = <
   }) as S;
   // State the module imports from another module: that module's one store on the page.
   const moduleState = (name: string): State | undefined => moduleStore(container, name)?.[0];
+  // A context's state: the nearest root's around this island.
+  const above = (name: string): State | undefined => {
+    const found = root ? stateAbove(root, name) : undefined;
+    if (!found) throw outsideContext(name);
+    return found;
+  };
   const props = root ? seedProps(root.getAttribute("data-p")) : {};
-  const [definition, start] = prepareStore(() => factory({ state, moduleState, props }));
+  const [definition, start] = prepareStore(() => factory({ state, moduleState, above, props }));
   const target = (definition.state ?? {}) as S;
 
   current = target;
@@ -254,6 +260,25 @@ export const resolveDefinition = <
       start();
     },
   ];
+};
+
+const noShared = new Map<string, StoreRef>();
+
+/** The state of the nearest island named `name` around `root` (portals followed back to
+ * where they were authored). */
+const stateAbove = (root: Element, name: string): State | undefined => {
+  let node: Element | null = root.parentElement;
+
+  while (node?.getAttribute) {
+    for (const [named, store] of storesOn(node, noShared)) {
+      if (named === name) return store[0];
+    }
+
+    const back: ParentNode | null | undefined = (node as Element & { _pp?: [ParentNode] })._pp?.[0];
+    node = back instanceof Element ? back : node.parentElement;
+  }
+
+  return undefined;
 };
 
 /** Flatten state and actions behind one public store facade. */
@@ -364,6 +389,26 @@ export const createLocalStore = <S extends State = State, A extends Actions = Ac
     hook(name);
   }
 };
+
+/** The local stores that are contexts (`Publr.context` at a module's top level): one for
+ * each root the module's component draws, read by the parts drawn inside that root. */
+export const contextStores = new Set<string>();
+
+/** Register a context's store: made for each root of its component, as a local store is;
+ * the parts inside a root read that root's, and a part outside every root is an error. */
+export const createContextStore = <S extends State = State, A extends Actions = Actions>(
+  name: string,
+  factory: StoreDefinitionFactory<S, A, LocalStoreDefinition<S, A>>,
+): void => {
+  contextStores.add(name);
+  createLocalStore(name, factory);
+};
+
+/** The error for a part that reads the context `name` with no root of it around. */
+export const outsideContext = (name: string): Error =>
+  new Error(
+    `publr: this part reads the context "${name}" but is drawn outside it: draw it inside the component that keeps "${name}" (its root, the module's component written with Publr.context)`,
+  );
 
 /**
  * The stores of state declared at a module's top level: one object on the page, shared by

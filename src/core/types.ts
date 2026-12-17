@@ -119,6 +119,9 @@ export interface StoreContext<S extends State = State> {
   /** The state of the module whose store is `name`: one object on the page, for the state a
    * module imports from another. */
   moduleState?: (name: string) => State | undefined;
+  /** The state of the context `name` (`Publr.context`) of the nearest root around this
+   * island: a part that keeps a store of its own reads its root's through it. */
+  above?: (name: string) => State | undefined;
   /** The component's props its root's seed carries (`$<prop>` or `$props`), for the code
    * that reads them past the state's first values. */
   props?: Record<string, unknown>;

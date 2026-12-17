@@ -13,8 +13,10 @@ import { createScope, disposeScope, onCleanup, runInScope, untrack } from "./rea
 import {
   STORE_ATTR,
   applyInlineSeed,
+  contextStores,
   localStores,
   moduleStore,
+  outsideContext,
   registeredHooks,
   resolveActions,
   resolveDefinition,
@@ -377,8 +379,13 @@ export const hydrate = (
       }
 
       let waiting = false;
+      let outside = false;
       for (const match of (ga(el, attr) ?? "").matchAll(/\$?([A-Za-z_][\w-]*)::/g)) {
-        if (
+        if (contextStores.has(match[1]) && !insideIsland(el, match[1])) {
+          // A part of a context drawn outside every root of it: nothing to read.
+          console.error(outsideContext(match[1]), el);
+          outside = true;
+        } else if (
           !containerFor(el).shared.has(match[1]) &&
           !insideIsland(el, match[1]) &&
           !moduleStore(containerFor(el), match[1])
@@ -387,7 +394,7 @@ export const hydrate = (
           waiting = true;
         }
       }
-      if (waiting) continue;
+      if (waiting || outside) continue;
 
       const wired = ((el as PublrElement)._pd ??= new Set());
 

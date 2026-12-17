@@ -8,7 +8,7 @@ import { containerFor } from "./container";
 import { HTML_STORE } from "./symbols";
 import { effect } from "./reactivity";
 import { render } from "./render";
-import { STORE_ATTR, moduleStore, storesOn } from "./store";
+import { STORE_ATTR, contextStores, moduleStore, storesOn } from "./store";
 import { evaluatePredicate, parsePredicate, resolvePath, stripStatePrefix } from "./parse";
 import { isSlot, slotValue } from "./slots";
 import { ga } from "./util";
@@ -80,8 +80,10 @@ export const resolveRef = (ref: string, el: Element): [store: StoreRef | null, r
 
     // The enclosing store answers only what it holds: a component's own store named like a
     // shared one (a `navigation` component inside the `navigation` store) does not hide it.
-    const shared = sharedStores.get(storeName) ?? moduleStore(containerFor(el), storeName);
     const enclosing = enclosingStore(el, storeName);
+    // A context is read from the nearest root around the part only.
+    if (contextStores.has(storeName)) return [enclosing, path];
+    const shared = sharedStores.get(storeName) ?? moduleStore(containerFor(el), storeName);
     const holds = (store: StoreRef | null) =>
       !!store && (!!bagFor(store, path) || (!!store[1] && path in store[1]));
 
