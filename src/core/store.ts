@@ -8,7 +8,16 @@ import { prepareStore } from "./store-setup";
 
 import { getStoreTag, tagStore } from "./symbols";
 import { reactive, unwrap } from "./reactive";
-import { createScope, disposeScope, effect, onCleanup, runInScope, untrack } from "./reactivity";
+import {
+  createScope,
+  disposeScope,
+  effect,
+  onCleanup,
+  runInScope,
+  track,
+  trigger,
+  untrack,
+} from "./reactivity";
 import { subscribeIn } from "./subscribe";
 import { resolvePath } from "./parse";
 import { isFn, isObj } from "./util";
@@ -372,11 +381,16 @@ export const createModuleStore = <S extends State = State, A extends Actions = A
   factory: StoreDefinitionFactory<S, A, LocalStoreDefinition<S, A>>,
 ): void => {
   moduleStores.set(name, factory);
+  trigger(registeredModules, name, undefined, undefined);
 
   for (const hook of registeredHooks) {
     hook(name);
   }
 };
+
+// Modules as they register: a read that reached one before its module loaded (a compiled
+// expression beside its islands, evaluated as the page wires) reads again once it does.
+const registeredModules = {};
 
 // Module stores being made: one that reaches itself through another gets nothing.
 const making = new Set<string>();
@@ -395,7 +409,11 @@ export const moduleStore = (
   const made = container.shared.get(name);
   if (made) return made;
   const factory = moduleStores.get(name);
-  if (!factory || container.scope.disposed || making.has(name)) return null;
+  if (!factory) {
+    track(registeredModules, name);
+    return null;
+  }
+  if (container.scope.disposed || making.has(name)) return null;
   making.add(name);
   const scope = runInScope(container.scope, createScope);
   try {

@@ -142,3 +142,39 @@ describe("a component's own values", () => {
     expect($(".plain b").textContent).toBe("0");
   });
 });
+
+describe("an expression beside a module's islands", () => {
+  it("follows the module's store when its module registers after the reading island", async () => {
+    // As Detail.ptsx on a site: Detail's store (with `e_Detail_2`) registers before Update's,
+    // so the page wires the expression while `update` is not there yet.
+    Publr.createLocalStore("detail", () => ({
+      state: rt.reactive({}),
+      actions: {},
+      expressions: {
+        e_Detail_2: (scope) => {
+          const runs = scope["update::runs"] as number;
+          return runs > 0 ? `ran ${runs} times` : "never ran";
+        },
+      },
+    }));
+    html(
+      '<div data-p-store="detail"><section data-p-store="update"><b data-p-text="$runs">0</b>' +
+        '<button data-p-on="click:run">Run</button></section>' +
+        '<p class="plain"><b data-p-text="$update::runs">0</b></p>' +
+        '<p class="expression" data-p-text="$e_Detail_2">never ran</p></div>',
+    );
+    Publr.hydrate(document);
+    await tick();
+    Publr.createModuleStore("update", () => {
+      const state = rt.reactive({ runs: 0 });
+      return { state, actions: { run: () => void (state.runs += 1) } };
+    });
+    await tick();
+    fire($("button"), "click");
+    fire($("button"), "click");
+    await tick();
+    expect($("section b").textContent).toBe("2");
+    expect($(".plain b").textContent).toBe("2");
+    expect($(".expression").textContent).toBe("ran 2 times");
+  });
+});
