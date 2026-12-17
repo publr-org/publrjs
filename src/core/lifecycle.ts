@@ -34,7 +34,7 @@ import { wirePortal } from "./portal";
 import { wirePosition } from "./position";
 import { wireRef } from "./ref";
 import { wireFocus } from "./focus";
-import { insideIsland } from "./resolve";
+import { drawnStore, insideIsland, islandDrawn } from "./resolve";
 import { ga, isFn } from "./util";
 import type { PublrElement } from "./types";
 
@@ -132,6 +132,7 @@ const instantiateIslands = (root: ParentNode): void => {
       const [state, , watch, init] = ref;
 
       el._ps = ref;
+      islandDrawn(name);
 
       if (watch) {
         wireWatchBlock(state, watch, el);
@@ -376,7 +377,11 @@ export const hydrate = (
 
       let waiting = false;
       for (const match of (ga(el, attr) ?? "").matchAll(/\$?([A-Za-z_][\w-]*)::/g)) {
-        if (!containerFor(el).shared.has(match[1]) && !insideIsland(el, match[1])) {
+        if (
+          !containerFor(el).shared.has(match[1]) &&
+          !insideIsland(el, match[1]) &&
+          !drawnStore(el, match[1])
+        ) {
           rememberPending(match[1], el);
           waiting = true;
         }

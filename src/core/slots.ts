@@ -16,7 +16,7 @@
 import { evaluateAt } from "./evaluating";
 import { containerFor } from "./container";
 import { scan } from "./parse";
-import { resolveRef, resolveValuePath } from "./resolve";
+import { drawnStore, resolveRef, resolveValuePath } from "./resolve";
 import { storesOn } from "./store";
 import type { PublrElement, StoreRef } from "./types";
 
@@ -69,7 +69,7 @@ const storeNamed = (el: Element, storeName: string): StoreRef | undefined => {
     if (name === storeName) return store;
   }
 
-  return containerFor(el).shared.get(storeName);
+  return containerFor(el).shared.get(storeName) ?? drawnStore(el, storeName) ?? undefined;
 };
 
 // A `$` path read as a binding reads it (`resolve.ts`).
