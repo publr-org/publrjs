@@ -8,7 +8,7 @@ import { prepareStore } from "./store-setup";
 
 import { getStoreTag, tagStore } from "./symbols";
 import { reactive, unwrap } from "./reactive";
-import { createScope, disposeScope, effect, onCleanup, runInScope } from "./reactivity";
+import { createScope, disposeScope, effect, onCleanup, runInScope, untrack } from "./reactivity";
 import { subscribeIn } from "./subscribe";
 import { resolvePath } from "./parse";
 import { isFn, isObj } from "./util";
@@ -214,6 +214,7 @@ export const resolveDefinition = <
 >(
   factory: StoreDefinitionFactory<S, A, D>,
   root?: Element,
+  container: StoreContainer = root ? containerFor(root) : defaultStores(),
 ): [definition: D, target: S, bind: (state: S) => void] => {
   let current = {} as S;
   const state = new Proxy(Object.create(null), {
@@ -228,9 +229,10 @@ export const resolveDefinition = <
       return key in current;
     },
   }) as S;
-  const above = (name: string): State | undefined => (root ? stateAbove(root, name) : undefined);
+  // State the module imports from another module: that module's one store on the page.
+  const moduleState = (name: string): State | undefined => moduleStore(container, name)?.[0];
   const props = root ? seedProps(root.getAttribute("data-p")) : {};
-  const [definition, start] = prepareStore(() => factory({ state, above, props }));
+  const [definition, start] = prepareStore(() => factory({ state, moduleState, props }));
   const target = (definition.state ?? {}) as S;
 
   current = target;
@@ -243,25 +245,6 @@ export const resolveDefinition = <
       start();
     },
   ];
-};
-
-const noShared = new Map<string, StoreRef>();
-
-/** The state of the nearest island named `name` around `root` (portals followed back to
- * where they were authored), else the container's shared store of that name. */
-const stateAbove = (root: Element, name: string): State | undefined => {
-  let node: Element | null = root.parentElement;
-
-  while (node?.getAttribute) {
-    for (const [named, store] of storesOn(node, noShared)) {
-      if (named === name) return store[0];
-    }
-
-    const back: ParentNode | null | undefined = (node as Element & { _pp?: [ParentNode] })._pp?.[0];
-    node = back instanceof Element ? back : node.parentElement;
-  }
-
-  return containerFor(root).shared.get(name)?.[0];
 };
 
 /** Flatten state and actions behind one public store facade. */
@@ -300,7 +283,7 @@ export const createStore = <S extends State = State, A extends Actions = Actions
   const scope = runInScope(container.scope, createScope);
   try {
     return runInScope(scope, () => {
-      const [definition, stateTarget, bindState] = resolveDefinition(factory);
+      const [definition, stateTarget, bindState] = resolveDefinition(factory, undefined, container);
 
       if (name) {
         tagStore(stateTarget, name, "", container);
@@ -370,6 +353,80 @@ export const createLocalStore = <S extends State = State, A extends Actions = Ac
 
   for (const hook of registeredHooks) {
     hook(name);
+  }
+};
+
+/**
+ * The stores of state declared at a module's top level: one object on the page, shared by
+ * every island of the module's components and every module that imports it, as module
+ * state is in JavaScript. State a component keeps per instance is a local store instead.
+ */
+export const moduleStores = new Map<
+  string,
+  StoreDefinitionFactory<any, any, LocalStoreDefinition>
+>();
+
+/** Register the store of a module's top-level state; it is made once, when first reached. */
+export const createModuleStore = <S extends State = State, A extends Actions = Actions>(
+  name: string,
+  factory: StoreDefinitionFactory<S, A, LocalStoreDefinition<S, A>>,
+): void => {
+  moduleStores.set(name, factory);
+
+  for (const hook of registeredHooks) {
+    hook(name);
+  }
+};
+
+// Module stores being made: one that reaches itself through another gets nothing.
+const making = new Set<string>();
+
+/**
+ * The page's one store of the module whose store is `name`, made the first time it is
+ * reached: by its first island (`root`, whose props and server text it starts from; `prime`
+ * adopts that text) or by a read. Null while its module is not registered.
+ */
+export const moduleStore = (
+  container: StoreContainer,
+  name: string,
+  root?: Element,
+  prime?: (root: Element, state: State) => void,
+): StoreRef | null => {
+  const made = container.shared.get(name);
+  if (made) return made;
+  const factory = moduleStores.get(name);
+  if (!factory || container.scope.disposed || making.has(name)) return null;
+  making.add(name);
+  const scope = runInScope(container.scope, createScope);
+  try {
+    return untrack(() =>
+      runInScope(scope, () => {
+        const [definition, stateTarget, bindState] = resolveDefinition(factory, root, container);
+        if (root) prime?.(root, stateTarget);
+        tagStore(stateTarget, name, "", container);
+        const state = reactive(stateTarget);
+        bindState(state);
+        const actions = resolveActions(definition.actions, state);
+        const ref = toRef({
+          state,
+          actions,
+          watch: definition.watch,
+          refs: definition.refs,
+          expressions: definition.expressions,
+        });
+        container.shared.set(name, ref);
+        container.created.set(name, createFacade(state, actions));
+        if (definition.watch) wireWatchBlock(state, definition.watch, null);
+        return ref;
+      }),
+    );
+  } catch (error) {
+    container.shared.delete(name);
+    container.created.delete(name);
+    disposeScope(scope);
+    throw error;
+  } finally {
+    making.delete(name);
   }
 };
 

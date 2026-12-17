@@ -16,8 +16,8 @@
 import { evaluateAt } from "./evaluating";
 import { containerFor } from "./container";
 import { scan } from "./parse";
-import { drawnStore, resolveRef, resolveValuePath } from "./resolve";
-import { storesOn } from "./store";
+import { resolveRef, resolveValuePath } from "./resolve";
+import { moduleStore, storesOn } from "./store";
 import type { PublrElement, StoreRef } from "./types";
 
 export type Expression = (scope: Record<string, unknown>) => unknown;
@@ -25,7 +25,7 @@ export type Expressions = Record<string, Expression>;
 
 interface Registered {
   run: Expression;
-  /** Local name → store name, for state a module imports from a family. */
+  /** Local name → store name, for state a module imports from another module. */
   stores: Record<string, string>;
 }
 
@@ -69,7 +69,9 @@ const storeNamed = (el: Element, storeName: string): StoreRef | undefined => {
     if (name === storeName) return store;
   }
 
-  return containerFor(el).shared.get(storeName) ?? drawnStore(el, storeName) ?? undefined;
+  return (
+    containerFor(el).shared.get(storeName) ?? moduleStore(containerFor(el), storeName) ?? undefined
+  );
 };
 
 // A `$` path read as a binding reads it (`resolve.ts`).

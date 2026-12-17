@@ -6,9 +6,9 @@
 
 import { containerFor } from "./container";
 import { HTML_STORE } from "./symbols";
-import { effect, track, trigger } from "./reactivity";
+import { effect } from "./reactivity";
 import { render } from "./render";
-import { STORE_ATTR, storesOn } from "./store";
+import { STORE_ATTR, moduleStore, storesOn } from "./store";
 import { evaluatePredicate, parsePredicate, resolvePath, stripStatePrefix } from "./parse";
 import { isSlot, slotValue } from "./slots";
 import { ga } from "./util";
@@ -49,44 +49,6 @@ export const enclosingStore = (el: Element, name: string): StoreRef | null => {
   return null;
 };
 
-/** The last hydrated island named `name` inside `root`, or null. */
-const lastIsland = (root: ParentNode, name: string): StoreRef | null => {
-  const islands = root.querySelectorAll(`[${STORE_ATTR}]`);
-  for (let at = islands.length - 1; at >= 0; at--) {
-    for (const [named, store] of storesOn(islands[at], noShared)) {
-      if (named === name) return store;
-    }
-  }
-
-  return null;
-};
-
-// Islands as they are drawn: a read that found no island of a name follows its drawing here.
-const drawnIslands = {};
-
-/** An island named `name` has its store now: reads that found none read again. */
-export const islandDrawn = (name: string): void =>
-  trigger(drawnIslands, name, undefined, undefined);
-
-/** A store named `name` read where none is above `el` (a family's state read beside the
- * family's root, which the reading island draws): the last `name` island inside the island
- * around `el`, else the last on the page; null when none. */
-export const drawnStore = (el: Element, name: string): StoreRef | null => {
-  for (let node: Element | null = el; node?.getAttribute;) {
-    if (ga(node, STORE_ATTR)) {
-      const inside = lastIsland(node, name);
-      if (inside) return inside;
-      break;
-    }
-    const portalParent: ParentNode | null | undefined = (node as PublrElement)._pp?.[0];
-    node = portalParent instanceof Element ? portalParent : node.parentElement;
-  }
-
-  const onPage = lastIsland(el.ownerDocument, name);
-  if (!onPage) track(drawnIslands, name);
-  return onPage;
-};
-
 /**
  * Walk the store chain upward from `el` (following portal back-links so
  * portaled content resolves through its AUTHORED position — same law as React
@@ -95,7 +57,7 @@ export const drawnStore = (el: Element, name: string): StoreRef | null => {
  * A qualified `store::path` ref names its store: the nearest enclosing store of
  * that name when it holds the path (an action handed to a component that draws it
  * inside a store of its own, which may have an action of the same name), else the
- * shared store; with neither, the one the reading island drew (`drawnStore`).
+ * shared store, which a module's store is once reached (`moduleStore`).
  * The optional `$` state sigil applies to the whole ref:
  * `$cms::permissions.canEdit` and `cms::permissions.canEdit` are equivalent.
  *
@@ -118,8 +80,8 @@ export const resolveRef = (ref: string, el: Element): [store: StoreRef | null, r
 
     // The enclosing store answers only what it holds: a component's own store named like a
     // shared one (a `navigation` component inside the `navigation` store) does not hide it.
-    const shared = sharedStores.get(storeName) ?? null;
-    const enclosing = enclosingStore(el, storeName) ?? (shared ? null : drawnStore(el, storeName));
+    const shared = sharedStores.get(storeName) ?? moduleStore(containerFor(el), storeName);
+    const enclosing = enclosingStore(el, storeName);
     const holds = (store: StoreRef | null) =>
       !!store && (!!bagFor(store, path) || (!!store[1] && path in store[1]));
 

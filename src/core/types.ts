@@ -116,9 +116,9 @@ export interface StoreParts {
 
 export interface StoreContext<S extends State = State> {
   state: S;
-  /** The state of the nearest island of the store `name` around this one: a family's
-   * part that keeps a store of its own reads its family's through it. */
-  above?: (name: string) => State | undefined;
+  /** The state of the module whose store is `name`: one object on the page, for the state a
+   * module imports from another. */
+  moduleState?: (name: string) => State | undefined;
   /** The component's props its root's seed carries (`$<prop>` or `$props`), for the code
    * that reads them past the state's first values. */
   props?: Record<string, unknown>;

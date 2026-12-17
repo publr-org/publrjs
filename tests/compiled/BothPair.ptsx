@@ -1,0 +1,12 @@
+import { BothShared, counter } from "./BothShared.ptsx";
+import { BothLocal } from "./BothLocal.ptsx";
+
+export function BothPair() {
+  return (
+    <div>
+      <BothShared /> <BothShared />
+      <BothLocal /> <BothLocal />
+      <p>Read beside: {counter.runs}</p>
+    </div>
+  );
+}

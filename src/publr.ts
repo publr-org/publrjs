@@ -22,7 +22,7 @@ import {
 } from "./core/reactivity";
 import { proxyCache, reactive, unwrap } from "./core/reactive";
 import { subscribe } from "./core/subscribe";
-import { createLocalStore, createdStores, createStore } from "./core/store";
+import { createLocalStore, createModuleStore, createdStores, createStore } from "./core/store";
 import { expressions } from "./core/slots";
 import { destroy, hydrate, start } from "./core/lifecycle";
 import { portal, unportal } from "./core/portal";
@@ -87,6 +87,13 @@ export interface PublrRuntime {
 
   /** Register a store instantiated independently for each owning DOM root. */
   createLocalStore<S extends State = State, A extends Actions = Actions>(
+    name: string,
+    factory: StoreDefinitionFactory<S, A, LocalStoreDefinition<S, A>>,
+  ): void;
+
+  /** Register the store of a module's top-level state: one object on the page, shared by
+   * every island of its components and every module that imports it. */
+  createModuleStore<S extends State = State, A extends Actions = Actions>(
     name: string,
     factory: StoreDefinitionFactory<S, A, LocalStoreDefinition<S, A>>,
   ): void;
@@ -191,6 +198,8 @@ export const Publr: PublrRuntime = {
 
   createLocalStore,
 
+  createModuleStore,
+
   expressions,
 
   get stores() {
@@ -224,7 +233,7 @@ export type { Ref } from "./core/types";
 export { postEffect as effect } from "./core/reactivity";
 export { portal, unportal } from "./core/portal";
 export { destroy, hydrate, activate } from "./core/lifecycle";
-export { createLocalStore, createStore };
+export { createLocalStore, createModuleStore, createStore };
 export { createStoreContainer } from "./core/store";
 
 export {

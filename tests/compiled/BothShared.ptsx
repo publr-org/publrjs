@@ -1,0 +1,14 @@
+import { Publr } from "publr-jsx";
+
+const { reactive } = Publr;
+
+export const counter = reactive({ runs: 0 });
+
+export function BothShared() {
+  return (
+    <section>
+      <p>Shared: {counter.runs}</p>
+      <button onClick={() => { counter.runs = counter.runs + 1; }}>+1</button>
+    </section>
+  );
+}
