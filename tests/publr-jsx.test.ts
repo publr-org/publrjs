@@ -4,6 +4,7 @@
 import { expect, it } from "vitest";
 import * as jsx from "../src/addons/jsx";
 import { state } from "../src/runtime";
+import { createRegion, flushRegion, inRegion } from "../src/core/render";
 import { tick } from "./helpers";
 
 it("renders Dynamic as the named tag and forwards the caller's data and aria props", async () => {
@@ -77,6 +78,127 @@ it("keeps the adopted element's own classes through Slot", () => {
   );
   expect(host.querySelector("button")!.className).toBe("own look");
   expect(host.querySelector("a")!.className).toBe("own w-full");
+  dispose();
+});
+
+it("leaves the adopted element's own attributes alone while the Slot has none to give", async () => {
+  const label = state<string | undefined>(undefined);
+  const open = state(false);
+  const host = document.createElement("div");
+  const dispose = jsx.mount(host, () =>
+    jsx.Slot({
+      get "aria-label"() {
+        return label.read();
+      },
+      get "aria-expanded"() {
+        return open.read();
+      },
+      get title() {
+        return label.read();
+      },
+      id: undefined,
+      disabled: false,
+      hidden: undefined,
+      style: undefined,
+      children: [
+        jsx.element("button", (el) => {
+          jsx.attribute(el, "aria-label", "Options");
+          jsx.attribute(el, "id", "own");
+          jsx.attribute(el, "disabled", true);
+          jsx.attribute(el, "hidden", true);
+          jsx.attribute(el, "style", "color: red");
+        }),
+      ],
+    }),
+  );
+  const button = host.querySelector("button")!;
+  expect(button.getAttribute("aria-label")).toBe("Options");
+  expect(button.id).toBe("own");
+  expect(button.disabled).toBe(true);
+  expect(button.hidden).toBe(true);
+  expect(button.getAttribute("style")).toContain("red");
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(button.hasAttribute("title")).toBe(false);
+  label.write("Account");
+  open.write(true);
+  await tick();
+  expect(button.getAttribute("aria-label")).toBe("Account");
+  expect(button.title).toBe("Account");
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  label.write(undefined);
+  await tick();
+  expect(button.getAttribute("aria-label")).toBe("Options");
+  expect(button.hasAttribute("title")).toBe(false);
+  dispose();
+});
+
+it("adds a Slot's class and style to the child's own once they are set, and takes them back", async () => {
+  const look = state<string | undefined>(undefined);
+  const width = state<string | undefined>(undefined);
+  const host = document.createElement("div");
+  const dispose = jsx.mount(host, () =>
+    jsx.Slot({
+      get class() {
+        return look.read();
+      },
+      get style() {
+        return width.read() && { maxWidth: width.read() };
+      },
+      children: [
+        jsx.element("button", (el) => {
+          jsx.classes(el, () => "own");
+          jsx.attribute(el, "style", "color: red");
+        }),
+      ],
+    }),
+  );
+  const button = host.querySelector("button")!;
+  expect(button.className).toBe("own");
+  expect(button.style.color).toBe("red");
+  look.write("added");
+  width.write("10px");
+  await tick();
+  expect(button.className).toBe("own added");
+  expect(button.style.color).toBe("red");
+  expect(button.style.maxWidth).toBe("10px");
+  look.write(undefined);
+  width.write(undefined);
+  await tick();
+  expect(button.className).toBe("own");
+  expect(button.style.maxWidth).toBe("");
+  dispose();
+});
+
+it("reads the adopted element's own attributes after a region has written them", async () => {
+  const look = state("");
+  const button = document.createElement("button");
+  const region = createRegion();
+  const dispose = jsx.mount(document.createElement("div"), () =>
+    inRegion(region, () => {
+      jsx.classes(button, () => "own look");
+      jsx.attr(button, "aria-label", () => "Options");
+      jsx.attr(button, "title", () => "Options");
+      return jsx.Slot({
+        get class() {
+          return look.read();
+        },
+        "aria-label": undefined,
+        title: "More",
+        children: button,
+      });
+    }),
+  );
+  region.building = false;
+  flushRegion(region);
+  expect(button.className).toBe("own look");
+  expect(button.getAttribute("aria-label")).toBe("Options");
+  expect(button.title).toBe("More");
+  look.write("added");
+  await tick();
+  expect(button.className).toBe("own look added");
+  look.write("");
+  await tick();
+  expect(button.className).toBe("own look");
   dispose();
 });
 

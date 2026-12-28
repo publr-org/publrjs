@@ -171,12 +171,13 @@ function setVisible(node: Element, shown: boolean): void {
   visibility.set(node, shown);
   for (const name of namesOf("hidden")) node.classList.toggle(name, !shown);
 }
+function writeHidden(node: Element, hidden: boolean): void {
+  node.toggleAttribute("hidden", hidden);
+  setVisible(node, !hidden);
+}
 export function attr(node: Element, name: string, read: () => unknown): void {
   if (name === "hidden") {
-    render(evaluate(node, read), (value) => {
-      node.toggleAttribute("hidden", !!value);
-      setVisible(node, !value);
-    });
+    render(evaluate(node, read), (value) => writeHidden(node, !!value));
     return;
   }
   let initial = true;
@@ -219,31 +220,76 @@ export function classes(node: Element, read: () => unknown): void {
   const reading = evaluate(node, read);
   render(
     () => mergeClasses(className(reading())),
-    (value) => {
-      attribute(node, "class", value);
-      const shown = visibility.get(node);
-      if (shown !== undefined)
-        for (const name of namesOf("hidden")) node.classList.toggle(name, !shown);
-    },
+    (value) => writeClasses(node, value),
   );
+}
+function writeClasses(node: Element, value: string | null): void {
+  attribute(node, "class", value);
+  const shown = visibility.get(node);
+  if (shown !== undefined)
+    for (const name of namesOf("hidden")) node.classList.toggle(name, !shown);
+}
+/** A style value as text: text as it is, an object's names in CSS spelling. */
+function styleText(value: unknown): string {
+  if (typeof value === "string") return value;
+  return Object.entries((value ?? {}) as Record<string, unknown>)
+    .map(([name, val]) => {
+      const resolved = typeof val === "function" ? val() : val;
+      return resolved == null
+        ? ""
+        : `${name.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}:${String(resolved)}`;
+    })
+    .filter(Boolean)
+    .join(";");
 }
 export function styles(node: Element, read: () => unknown): void {
   const reading = evaluate(node, read);
   render(
-    () => {
-      const value = reading();
-      if (typeof value === "string") return value;
-      return Object.entries((value ?? {}) as Record<string, unknown>)
-        .map(([name, val]) => {
-          const resolved = typeof val === "function" ? val() : val;
-          return resolved == null
-            ? ""
-            : `${name.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}:${String(resolved)}`;
-        })
-        .filter(Boolean)
-        .join(";");
-    },
+    () => styleText(reading()),
     (value) => attribute(node, "style", value),
+  );
+}
+const controls = new Set(["value", "checked", "indeterminate", "hidden"]);
+/** A Slot's attribute on the child it adopted, as the server merges it: the child keeps its
+ * own while the Slot has none to give (unset, or false on a boolean attribute) and gets it
+ * back when the Slot's goes. Classes and styles are added to the child's. The child's own is
+ * read when writing: a region writes nothing until everything in it is read. */
+export function lend(node: Element, name: string, read: () => unknown): void {
+  const joins = name === "class" || name === "style";
+  const control = controls.has(name);
+  let own: unknown;
+  let lent = false;
+  render(
+    evaluate(node, () => {
+      const value = read();
+      if (name === "class") return className(value);
+      return name === "style" ? styleText(value) : value;
+    }),
+    (value) => {
+      const given = joins
+        ? value !== ""
+        : value != null && (value !== false || name.startsWith("aria-"));
+      if (!given && !lent) return;
+      if (!lent) {
+        own = control
+          ? (node as unknown as Record<string, unknown>)[name]
+          : node.getAttribute(name);
+        if (control) defaultControl(node, name, value);
+      }
+      lent = given;
+      const next = given ? value : own;
+      if (name === "class")
+        writeClasses(
+          node,
+          given ? mergeClasses(`${String(own ?? "")} ${String(value)}`) : (own as string | null),
+        );
+      else if (name === "style" && given && own)
+        node.setAttribute(name, `${String(own)};${String(value)}`);
+      else if (name === "hidden") writeHidden(node, !!next);
+      else if (given || control) writeAttribute(node, name, next);
+      else if (own === null) writeAttribute(node, name, null);
+      else node.setAttribute(name, String(own));
+    },
   );
 }
 export function component<P>(make: Component<P>, props: P): Node {

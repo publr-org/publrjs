@@ -49,19 +49,21 @@ export const Slot: Make = (props) => {
     child = child.firstElementChild;
   if (!(child instanceof Element))
     throw new TypeError("publr-jsx: Slot requires one Element child");
-  const merged: Props = { ...props, as: child };
+  // The props' getters come along unread, so a live one stays live on the child.
+  const merged = Object.defineProperties({}, Object.getOwnPropertyDescriptors(props)) as Props;
   delete merged.children;
-  // The child keeps its own classes: the Slot's are added to them, never put in their
-  // place, and an empty one (a trigger's default `classes`) leaves them alone.
-  if (Object.hasOwn(merged, "class")) {
-    const slotClass = merged.class;
-    if (slotClass === undefined || slotClass === null || slotClass === "") delete merged.class;
-    else merged.class = [child.getAttribute("class") ?? "", slotClass];
-  }
-  return Dynamic(merged);
+  bind(child, merged, null, dom.lend);
+  return child;
 };
 
-function bind(node: Element, props: Props, forwarded: Props | null): void {
+/** An attribute of an element that is only the caller's. */
+function own(node: Element, name: string, read: () => unknown): void {
+  if (name === "class") dom.classes(node, read);
+  else if (name === "style") dom.styles(node, read);
+  else dom.attr(node, name, read);
+}
+
+function bind(node: Element, props: Props, forwarded: Props | null, attr = own): void {
   if (forwarded)
     for (const key of Object.keys(forwarded)) {
       if (!forwardable(key) || Object.hasOwn(props, key)) continue;
@@ -77,9 +79,7 @@ function bind(node: Element, props: Props, forwarded: Props | null): void {
       dom.event(node, name, (event: Event) =>
         (props[key] as ((event: Event) => void) | undefined)?.(event),
       );
-    } else if (key === "class") dom.classes(node, () => props.class);
-    else if (key === "style") dom.styles(node, () => props.style);
-    else dom.attr(node, key, () => props[key]);
+    } else attr(node, key, () => props[key]);
   }
   // Nodes are read once: a children getter builds its nodes on every read, and a
   // region re-reads its inserts on every flush, so a thunk over the getter never
